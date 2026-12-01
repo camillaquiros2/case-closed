@@ -279,9 +279,20 @@ fun Container.chrome(title: String, subtitle: String, nav: Navigator, back: Bool
         position(Desk.W - 10.0, 8.0)
     }
 
+    val showBack = back && nav.canPop()
+    val buttonH = 48.0
+    val volverW = 132.0
+    val deskW = 176.0
+    val edge = 16.0
+    val gap = 8.0
+    val volverX = Desk.W - edge - volverW
+    val deskX = if (showBack) volverX - gap - deskW else Desk.W - edge - deskW
+    val subChars = ((deskX - 56.0) / (14.0 * 0.52)).toInt().coerceIn(12, 40)
+    val titleChars = ((deskX - 100.0) / (26.0 * 0.52)).toInt().coerceIn(8, 24)
+
     // Subtítulo
     text(
-        clipText(subtitle, 35),
+        clipText(subtitle, subChars),
         textSize = 14.0,
         color = Palette.brass
     ) {
@@ -304,11 +315,11 @@ fun Container.chrome(title: String, subtitle: String, nav: Navigator, back: Bool
 
     // Título principal
     text(
-        clipText(title, 27),
-        textSize = 30.0,
+        clipText(title, titleChars),
+        textSize = 26.0,
         color = Palette.paper
     ) {
-        position(88.0, 42.0)
+        position(88.0, 46.0)
         mouseEnabled = false
     }
 
@@ -331,18 +342,30 @@ fun Container.chrome(title: String, subtitle: String, nav: Navigator, back: Bool
         mouseEnabled = false
     }
 
-    // Botón de Volver opcional
-    if (back && nav.canPop()) {
+    actionButton(
+        "Escritorio",
+        deskX,
+        34.0,
+        deskW,
+        buttonH,
+        Palette.brassDim,
+        Palette.paper,
+        nav.assets,
+        ButtonIcons.MENU,
+    ) {
+        nav.go(Route.Desk)
+    }
+    if (showBack) {
         actionButton(
             "Volver",
-            Desk.W - 168.0,
-            36.0,
-            140.0,
-            56.0,
+            volverX,
+            34.0,
+            volverW,
+            buttonH,
             Palette.brassDim,
             Palette.paper,
             nav.assets,
-            ButtonIcons.VOLVER
+            ButtonIcons.VOLVER,
         ) {
             nav.pop()
         }
@@ -396,19 +419,21 @@ fun Container.noteEditor(
             position(0.0, 160.0)
             textSize = 20.0
         }
-        actionButton("Guardar nota", 0.0, 310.0, 280.0, 56.0, Palette.greenFelt, Palette.paper, assets, ButtonIcons.GUARDAR) {
+        actionButton("Enviar como evidencia", 0.0, 310.0, 420.0, 56.0, Palette.greenFelt, Palette.paper, assets, ButtonIcons.GUARDAR) {
             val note = input.text
             dismiss()
             onDone(note, false)
         }
         if (allowPin) {
-            actionButton("Guardar y fijar", 300.0, 310.0, 280.0, 56.0, Palette.wax, Palette.paper, assets, ButtonIcons.FIJAR) {
+            actionButton("Enviar al tablero", 0.0, 376.0, 360.0, 56.0, Palette.wax, Palette.paper, assets, ButtonIcons.FIJAR) {
                 val note = input.text
                 dismiss()
                 onDone(note, true)
             }
+            actionButton("Cancelar", 376.0, 376.0, 220.0, 56.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) { dismiss() }
+        } else {
+            actionButton("Cancelar", 0.0, 384.0, 220.0, 52.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) { dismiss() }
         }
-        actionButton("Cancelar", 0.0, 384.0, 220.0, 52.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) { dismiss() }
     }
 }
 

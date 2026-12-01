@@ -2,6 +2,8 @@ package caseclosed
 
 import caseclosed.data.CaseCatalog
 import caseclosed.dev.SceneGuides
+import caseclosed.engine.FiledMark
+import caseclosed.engine.analyzeHypothesis
 import caseclosed.engine.containsClueKeywords
 import caseclosed.engine.evaluateIndictment
 import caseclosed.model.ItemOrigin
@@ -30,6 +32,38 @@ class LogicTest {
             setOf("item_brandy", "item_vial", "hl_003"),
         )
         assertTrue(verdict is Verdict.Rejected)
+    }
+
+    @Test
+    fun twoFiledMarksReadAsGoodEvidenceAndNameWhatIsMissing() {
+        val case = CaseCatalog.require("case_001").data
+        val thin = analyzeHypothesis(
+            case,
+            listOf(FiledMark("Material", "Análisis químico", "El residuo blanco en la copa es belladona.")),
+        )
+        assertTrue(!thin.enough)
+        assertTrue("Buenas evidencias." !in thin.paragraph)
+
+        val pair = analyzeHypothesis(
+            case,
+            listOf(
+                FiledMark(
+                    "Material",
+                    "Huellas",
+                    "Las huellas en el borde de la copa coinciden con las del Dr. Alistair Reid.",
+                ),
+                FiledMark(
+                    "Testimonio",
+                    "La puerta",
+                    "El Dr. Reid entró mientras yo salía, con su maletín negro.",
+                ),
+            ),
+        )
+        assertTrue(pair.enough)
+        assertTrue(pair.paragraph.startsWith("Buenas evidencias."))
+        assertTrue("Sin embargo" in pair.paragraph)
+        assertTrue("con qué lo mató" in pair.paragraph)
+        assertTrue("cómo" in pair.paragraph)
     }
 
     @Test

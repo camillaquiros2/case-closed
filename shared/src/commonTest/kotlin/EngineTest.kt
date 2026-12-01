@@ -79,6 +79,25 @@ class EngineTest {
     }
 
     @Test
+    fun theMissingDramNoteUnlocksReidsVialQuestion() {
+        val engine = GameEngine(MemoryGameSaves(), now = { 1L })
+        engine.load()
+        val reid = engine.activeCase().suspects.first { it.id == "suspect_reid" }
+        val question = reid.questions.first { it.id == "q_r4" }
+        assertFalse(engine.canAskQuestion("suspect_reid", question))
+        engine.saveHighlight(
+            "hl_006",
+            "document",
+            "file_002",
+            "sec_008",
+            null,
+            "Faltan aproximadamente dos dracmas.",
+            "",
+        )
+        assertTrue(engine.canAskQuestion("suspect_reid", question))
+    }
+
+    @Test
     fun labExtractsFiledOnTheVialCloseTheCaseWithGraves() {
         val engine = GameEngine(MemoryGameSaves(), now = { 1L })
         engine.load()
@@ -102,6 +121,19 @@ class EngineTest {
         val extracts = engine.objectMemory("item_vial").documents.map { it.id }
         val testimony = engine.investigation().filedTestimonies.single().id
         assertTrue(engine.evaluate("suspect_reid", (extracts + testimony).toSet()) is Verdict.Solved)
+    }
+
+    @Test
+    fun aMarkedFileExtractClosesTheCaseWhenTheLinkedOneIsMissing() {
+        val engine = GameEngine(MemoryGameSaves(), now = { 1L })
+        engine.load()
+        val residue = "El residuo blanco en el interior de la copa es belladona (veneno) concentrada."
+        val graves = "El Dr. Reid entró mientras yo salía, con su maletín negro, y dijo que solo tardaría un momento en tomarle el pulso a su señoría."
+        val residueId = engine.saveHighlight(null, "document", "file_002", "sec_003", null, residue, "")
+        engine.saveHighlight("hl_003", "document", "file_003", "sec_005", null, graves, "")
+        assertTrue(engine.evaluate("suspect_reid", setOf(residueId, "hl_003")) is Verdict.Solved)
+        val unrelated = engine.saveHighlight(null, "document", "file_001", "sec_002", null, "Nadie había abierto las ventanas.", "")
+        assertTrue(engine.evaluate("suspect_reid", setOf(unrelated, "hl_003")) is Verdict.Rejected)
     }
 
     @Test
@@ -345,6 +377,21 @@ class EngineTest {
         reloaded.load()
         assertTrue(reloaded.isTutorialSeen())
         assertEquals(before, reloaded.investigation())
+    }
+
+    @Test
+    fun aVisualGuidePlaysOnceAndStaysSeen() {
+        val saves = MemoryGameSaves()
+        val engine = GameEngine(saves, now = { 1L })
+        engine.load()
+        assertFalse(engine.hasSeenGuide("desk"))
+        engine.markGuideSeen("desk")
+        engine.markGuideSeen("desk")
+        assertTrue(engine.hasSeenGuide("desk"))
+        assertFalse(engine.hasSeenGuide("scene-object"))
+        val reloaded = GameEngine(saves, now = { 2L })
+        reloaded.load()
+        assertTrue(reloaded.hasSeenGuide("desk"))
     }
 
     @Test

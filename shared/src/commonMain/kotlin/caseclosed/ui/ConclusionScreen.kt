@@ -2,6 +2,9 @@ package caseclosed.ui
 
 import caseclosed.data.ButtonIcons
 import caseclosed.data.CaseCatalog
+import caseclosed.engine.FiledMark
+import caseclosed.engine.analyzeHypothesis
+import caseclosed.model.CaseContradiction
 import caseclosed.model.CaseData
 import caseclosed.model.CaseInvestigationState
 import caseclosed.model.ReferenceType
@@ -34,6 +37,7 @@ fun buildConclusion(root: Container, nav: Navigator) {
 
     val accused = arrayOfNulls<String>(1)
     val picked = linkedSetOf<String>()
+    val labels = mutableMapOf<String, EvidenceLabel>()
     val faceMarks = mutableMapOf<String, View>()
     var filter = "todos"
 
@@ -130,27 +134,27 @@ fun buildConclusion(root: Container, nav: Navigator) {
                 y += 64.0
             }
             if (cards.isEmpty()) {
-                y += blockText(
-                    "Sin registro todavía. Vincula un expediente, escribe una nota o guarda una respuesta.",
-                    8.0,
-                    y,
-                    640.0,
-                    18.0,
-                    Palette.paper,
-                )
+                y += blockText(emptyLead(filter), 8.0, y, 640.0, 18.0, Palette.paper)
+                y += 12.0
+                for (hint in emptyJumps(case, filter)) {
+                    y += jumpHint(nav, hint, y)
+                }
             }
             for (card in cards) {
                 val textX = 112.0
                 val titleW = 470.0
                 val bodyW = 520.0
+                val tag = labels[card.id]?.let { evidenceCaption(case, it) }.orEmpty()
                 val titleLines = wrapLines(card.title, titleW, 20.0)
                 val subLines = wrapLines(card.subtitle, titleW, 16.0)
                 val bodyLines = wrapLines(card.excerpt, bodyW, 18.0)
+                val tagLines = if (tag.isBlank()) emptyList() else wrapLines(tag, bodyW - 24.0, 16.0)
+                val chipH = if (tagLines.isEmpty()) 0.0 else 16.0 + tagLines.size * 22.0
                 val rowH = (
-                    20.0 + titleLines.size * 26.0 + subLines.size * 22.0 + 6.0 + bodyLines.size * 24.0 + 12.0
+                    20.0 + titleLines.size * 26.0 + subLines.size * 22.0 + 6.0 + bodyLines.size * 24.0 + chipH + 16.0
                     ).coerceAtLeast(108.0)
                 val row = y
-                val frame = solidRect(660.0, rowH, if (card.id in picked) Palette.gold else Palette.brass) {
+                solidRect(660.0, rowH, if (card.id in picked) Palette.gold else Palette.brass) {
                     position(8.0, row)
                 }
                 solidRect(652.0, rowH - 8.0, Palette.paper) {
@@ -185,11 +189,24 @@ fun buildConclusion(root: Container, nav: Navigator) {
                     }
                     lineY += 24.0
                 }
+                if (tagLines.isNotEmpty()) {
+                    lineY += 6.0
+                    solidRect(bodyW, chipH, Palette.mahoganyDeep) {
+                        position(textX, lineY)
+                        mouseEnabled = false
+                    }
+                    tagLines.forEachIndexed { index, line ->
+                        text(line, textSize = 16.0, color = Palette.gold) {
+                            position(textX + 12.0, lineY + 8.0 + index * 22.0)
+                            mouseEnabled = false
+                        }
+                    }
+                }
                 solidRect(28.0, 28.0, Palette.paperShade) {
                     position(608.0, row + 16.0)
                     mouseEnabled = false
                 }
-                val mark = solidRect(18.0, 18.0, Palette.wax) {
+                solidRect(18.0, 18.0, Palette.wax) {
                     position(613.0, row + 21.0)
                     alpha = if (card.id in picked) 1.0 else 0.0
                     mouseEnabled = false
@@ -199,10 +216,25 @@ fun buildConclusion(root: Container, nav: Navigator) {
                     position(8.0, row)
                     alpha = 0.01
                     onClick {
-                        val on = cardId !in picked
-                        if (on) picked.add(cardId) else picked.remove(cardId)
-                        mark.alpha = if (on) 1.0 else 0.0
-                        frame.color = if (on) Palette.gold else Palette.brass
+                        if (cardId in picked) {
+                            picked.remove(cardId)
+                            labels.remove(cardId)
+                            nav.post { paintList() }
+                        } else {
+                            root.pickEvidenceType(nav.assets) { type ->
+                                if (type == "Contradicción") {
+                                    root.pickContradiction(nav.assets, case) { clash ->
+                                        picked.add(cardId)
+                                        labels[cardId] = EvidenceLabel(type, clash.id)
+                                        paintList()
+                                    }
+                                } else {
+                                    picked.add(cardId)
+                                    labels[cardId] = EvidenceLabel(type, null)
+                                    paintList()
+                                }
+                            }
+                        }
                     }
                 }
                 y += rowH + 12.0
@@ -212,7 +244,32 @@ fun buildConclusion(root: Container, nav: Navigator) {
     }
     paintList()
 
-    root.actionButton("Presentar acusación", 24.0, Desk.H - 110.0, 672.0, 72.0, Palette.wax, Palette.paper, nav.assets, ButtonIcons.ACUSAR) {
+    root.actionButton(
+        "Analizar hipótesis",
+        20.0,
+        Desk.H - 96.0,
+        330.0,
+        64.0,
+        Palette.brass,
+        Palette.ink,
+        nav.assets,
+        ButtonIcons.HIPOTESIS,
+    ) {
+        val filed = chargeCards(case, engine.investigation(), "todos")
+        val marks = picked.mapNotNull { id ->
+            val label = labels[id] ?: return@mapNotNull null
+            val card = filed.firstOrNull { it.id == id } ?: return@mapNotNull null
+            val clash = case.contradictions.firstOrNull { it.id == label.contradictionId }
+            FiledMark(
+                label.type,
+                clash?.section ?: card.section,
+                listOf(card.excerpt, clash?.detail.orEmpty()).filter { it.isNotBlank() }.joinToString(" "),
+            )
+        }
+        val reading = analyzeHypothesis(case, marks)
+        root.hypothesisDialog(nav.assets, reading.paragraph)
+    }
+    root.actionButton("Presentar acusación", 362.0, Desk.H - 96.0, 336.0, 64.0, Palette.wax, Palette.paper, nav.assets, ButtonIcons.ACUSAR) {
         val suspectId = accused[0]
         if (suspectId == null) {
             root.confirmDialog(
@@ -236,6 +293,215 @@ fun buildConclusion(root: Container, nav: Navigator) {
             presentVerdict(root, nav, verdict)
         }
     }
+    root.offerChargeGuide(nav)
+}
+
+private fun emptyLead(filter: String): String = when (filter) {
+    "objetos" -> "Aún no hay objetos. Consíguelos en la escena."
+    "personas" -> "Aún no hay respuestas. Si ya preguntaste, toca Añadir respuesta."
+    "expedientes" -> "Aún no hay extractos. Márcalos en un expediente o en la escena."
+    else -> "Aún no hay pruebas. Toca una pantalla para conseguirlas."
+}
+
+private data class JumpHint(val icon: String, val screen: String, val action: String, val route: Route)
+
+private fun emptyJumps(case: CaseData, filter: String): List<JumpHint> {
+    val scene = if (case.scenes.size == 1) Route.SceneMap(case.scenes.first().id) else Route.SceneList
+    val suspects = JumpHint(
+        ButtonIcons.TAB_SOSPECHOSOS,
+        "Sospechosos",
+        "Elige a una persona, pregunta y toca Guardar como evidencia.",
+        Route.Suspects,
+    )
+    val files = JumpHint(
+        ButtonIcons.TAB_EXPEDIENTES,
+        "Expedientes",
+        "Abre un expediente, toca la ficha PISTA y luego Enviar como evidencia.",
+        Route.Files,
+    )
+    val place = JumpHint(
+        ButtonIcons.ESCENA,
+        "Escena",
+        "Abre un objeto, toca el botón editar y Enviar como evidencia.",
+        scene,
+    )
+    return when (filter) {
+        "objetos" -> listOf(place)
+        "personas" -> listOf(suspects)
+        "expedientes" -> listOf(files, place)
+        else -> listOf(suspects, files, place)
+    }
+}
+
+private fun Container.jumpHint(nav: Navigator, hint: JumpHint, y: Double, width: Double = 644.0): Double {
+    val lines = wrapLines(hint.action, width - 130.0, 18.0)
+    val h = (56.0 + lines.size * 24.0).coerceAtLeast(104.0)
+    solidRect(width, h, Palette.brass) { position(8.0, y) }
+    solidRect(width - 6.0, h - 6.0, Palette.paper) { position(11.0, y + 3.0); mouseEnabled = false }
+    val iconY = y + (h - 64.0) / 2.0
+    solidRect(64.0, 64.0, Palette.gold) { position(22.0, iconY); mouseEnabled = false }
+    solidRect(56.0, 56.0, Palette.mahoganyDeep) { position(26.0, iconY + 4.0); mouseEnabled = false }
+    val bmp = nav.assets.get(hint.icon)
+    if (bmp != null) {
+        val fitted = kotlin.math.min(40.0 / bmp.width.toDouble(), 40.0 / bmp.height.toDouble())
+        image(bmp) {
+            scale(fitted)
+            position(
+                26.0 + (56.0 - bmp.width * fitted) / 2.0,
+                iconY + 4.0 + (56.0 - bmp.height * fitted) / 2.0,
+            )
+            mouseEnabled = false
+        }
+    }
+    text("Ir a ${hint.screen}", textSize = 18.0, color = Palette.wax) {
+        position(104.0, y + 14.0)
+        mouseEnabled = false
+    }
+    lines.forEachIndexed { index, line ->
+        text(line, textSize = 18.0, color = Palette.ink) {
+            position(104.0, y + 42.0 + index * 24.0)
+            mouseEnabled = false
+        }
+    }
+    solidRect(width, h, Colors.WHITE) {
+        position(8.0, y)
+        alpha = 0.01
+        onClick { nav.push(hint.route) }
+    }
+    return h + 12.0
+}
+
+private data class EvidenceLabel(val type: String, val contradictionId: String?)
+
+private fun evidenceCaption(case: CaseData, label: EvidenceLabel): String {
+    val clash = case.contradictions.firstOrNull { it.id == label.contradictionId }
+    return if (clash == null) label.type else "${label.type} · ${clash.title}"
+}
+
+private val EVIDENCE_TYPES = listOf("Material", "Testimonio", "Extracto", "Motivo", "Contradicción")
+
+private fun Container.pickEvidenceType(assets: AssetBank, onPick: (String) -> Unit) {
+    overlay(620.0, 560.0, dismissOnScrim = true) { dismiss ->
+        text("Tipo de evidencia", textSize = 26.0, color = Palette.ink)
+        var y = 52.0
+        for (type in EVIDENCE_TYPES) {
+            val row = y
+            solidRect(560.0, 56.0, Palette.paperShade) { position(0.0, row) }
+            text(type, textSize = 20.0, color = Palette.ink) {
+                position(16.0, row + 16.0)
+                mouseEnabled = false
+            }
+            solidRect(560.0, 56.0, Colors.WHITE) {
+                position(0.0, row)
+                alpha = 0.01
+                onClick {
+                    dismiss()
+                    onPick(type)
+                }
+            }
+            y += 68.0
+        }
+        actionButton("Cancelar", 0.0, 420.0, 220.0, 52.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) {
+            dismiss()
+        }
+    }
+}
+
+private fun Container.pickContradiction(
+    assets: AssetBank,
+    case: CaseData,
+    onPick: (CaseContradiction) -> Unit,
+) {
+    val rows = case.contradictions
+    if (rows.isEmpty()) {
+        confirmDialog(
+            "Sin contradicciones",
+            "Este expediente no archiva una contradicción para elegir.",
+            "Volver",
+            assets,
+            ButtonIcons.VOLVER,
+        ) {}
+        return
+    }
+    val panelH = (150.0 + rows.size * 92.0).coerceAtMost(860.0)
+    overlay(640.0, panelH, dismissOnScrim = true) { dismiss ->
+        text("Elige la contradicción", textSize = 26.0, color = Palette.ink)
+        scrollBox(0.0, 48.0, 590.0, panelH - 170.0, 0.0, onScroll = {}) {
+            var y = 0.0
+            for (clash in rows) {
+                val row = y
+                val lines = wrapLines(clash.detail, 540.0, 15.0).take(2)
+                val h = 36.0 + lines.size * 20.0
+                solidRect(570.0, h, Palette.paperShade) { position(0.0, row) }
+                text(clash.title, textSize = 18.0, color = Palette.ink) {
+                    position(12.0, row + 8.0)
+                    mouseEnabled = false
+                }
+                lines.forEachIndexed { index, line ->
+                    text(line, textSize = 15.0, color = Palette.inkSoft) {
+                        position(12.0, row + 32.0 + index * 20.0)
+                        mouseEnabled = false
+                    }
+                }
+                solidRect(570.0, h, Colors.WHITE) {
+                    position(0.0, row)
+                    alpha = 0.01
+                    onClick {
+                        dismiss()
+                        onPick(clash)
+                    }
+                }
+                y += h + 12.0
+            }
+            y
+        }
+        actionButton("Cancelar", 0.0, panelH - 110.0, 220.0, 52.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) {
+            dismiss()
+        }
+    }
+}
+
+private fun Container.hypothesisDialog(assets: AssetBank, paragraph: String) {
+    val lines = wrapLines(paragraph, 560.0, 20.0)
+    val textH = lines.size * 28.0
+    val panelH = (textH + 220.0).coerceIn(320.0, 720.0)
+    overlay(640.0, panelH, dismissOnScrim = true) { dismiss ->
+        text("Hipótesis", textSize = 28.0, color = Palette.ink)
+        lines.forEachIndexed { index, line ->
+            text(line, textSize = 20.0, color = Palette.ink) { position(0.0, 52.0 + index * 28.0) }
+        }
+        actionButton(
+            "Cerrar",
+            0.0,
+            textH + 80.0,
+            220.0,
+            56.0,
+            Palette.brassDim,
+            Palette.paper,
+            assets,
+            ButtonIcons.CERRAR,
+        ) { dismiss() }
+    }
+}
+
+private fun clueSection(case: CaseData, clueId: String?): String {
+    if (clueId != null) {
+        for (file in case.files) {
+            for (section in file.sections) {
+                if (section.highlightableClues.orEmpty().any { it.id == clueId } && section.heading.isNotBlank()) {
+                    return section.heading
+                }
+            }
+        }
+    }
+    return "Testimonios"
+}
+
+private fun textSection(case: CaseData, text: String, fallback: String): String {
+    val hit = case.files.flatMap { it.sections }.firstOrNull {
+        it.heading.isNotBlank() && text.isNotBlank() && text in it.content
+    }
+    return hit?.heading ?: fallback
 }
 
 private data class ChargeCard(
@@ -244,6 +510,7 @@ private data class ChargeCard(
     val title: String,
     val subtitle: String,
     val excerpt: String,
+    val section: String,
 )
 
 private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: String): List<ChargeCard> {
@@ -258,6 +525,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                 suspect.name,
                 question.question,
                 question.answer,
+                clueSection(case, question.revealsClue),
             )
         }
     }
@@ -273,6 +541,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                     hostName,
                     file?.title ?: "Expediente",
                     document.fragment,
+                    textSection(case, document.fragment, file?.title ?: "Expediente"),
                 )
                 "todos", "expedientes" -> cards += ChargeCard(
                     document.id,
@@ -280,6 +549,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                     file?.title ?: "Expediente",
                     "Vinculado a $hostName",
                     document.fragment,
+                    textSection(case, document.fragment, file?.title ?: "Expediente"),
                 )
             }
         }
@@ -306,7 +576,32 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
             } else {
                 "Nota sobre $hostName"
             }
-            cards += ChargeCard(note.id, image ?: host?.image, title, about, note.text)
+            cards += ChargeCard(
+                note.id,
+                image ?: host?.image,
+                title,
+                about,
+                note.text,
+                textSection(case, note.text, "Notas"),
+            )
+        }
+    }
+    if (filter == "todos" || filter == "expedientes") {
+        for (highlight in state.highlights) {
+            if (highlight.sourceType != "document" || highlight.text.isBlank()) continue
+            val file = case.files.firstOrNull { it.id == highlight.sourceId }
+            val heading = case.files.flatMap { it.sections }
+                .firstOrNull { it.id == highlight.sectionId }
+                ?.heading
+                ?.takeIf { it.isNotBlank() }
+            cards += ChargeCard(
+                highlight.id,
+                file?.thumbnail,
+                file?.title ?: "Expediente",
+                "Extracto marcado",
+                highlight.text,
+                heading ?: textSection(case, highlight.text, file?.title ?: "Expediente"),
+            )
         }
     }
     return cards
@@ -330,12 +625,23 @@ private fun Container.answerEvidenceDialog(nav: Navigator, onFiled: () -> Unit) 
                     val people = case.suspects.filter { asked[it.id]?.askedQuestionIds?.isNotEmpty() == true }
                     if (people.isEmpty()) {
                         body.blockText(
-                            "Nadie ha respondido todavía. Interroga primero y vuelve a guardar la respuesta.",
+                            "Nadie ha respondido todavía.",
                             0.0,
                             56.0,
                             590.0,
                             18.0,
                             Palette.ink,
+                        )
+                        body.jumpHint(
+                            nav,
+                            JumpHint(
+                                ButtonIcons.TAB_SOSPECHOSOS,
+                                "Sospechosos",
+                                "Toca a una persona, haz una pregunta y luego Guardar como evidencia.",
+                                Route.Suspects,
+                            ),
+                            120.0,
+                            590.0,
                         )
                     } else {
                         body.scrollBox(0.0, 52.0, 620.0, 760.0, 0.0, onScroll = {}) {

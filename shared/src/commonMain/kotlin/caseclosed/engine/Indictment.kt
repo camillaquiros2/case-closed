@@ -7,8 +7,9 @@ import caseclosed.model.ReferenceType
 import caseclosed.model.Verdict
 
 /**
- * Ids a filed note, linked expediente or saved answer stands for.
+ * Ids a filed note, linked expediente, file extract or saved answer stands for.
  * An extract counts as a clue only when it carries that clue's keywords.
+ * A marked clue is added once, even if another card already proved it.
  */
 fun memoryEvidenceIds(
     case: CaseData,
@@ -56,6 +57,13 @@ fun memoryEvidenceIds(
         question.revealsClue?.let { ids += it }
         question.revealsItem?.let { ids += it }
         absorb(question.answer)
+    }
+    val clueIds = clues.map { it.first }.toSet()
+    for (highlight in state.highlights) {
+        if (highlight.sourceType != "document") continue
+        if (highlight.id !in selectedIds) continue
+        if (highlight.id in clueIds) ids += highlight.id
+        absorb(highlight.text)
     }
     return ids
 }

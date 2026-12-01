@@ -163,6 +163,16 @@ class GameEngine(
         saves.saveProgress(updated)
     }
 
+    fun hasSeenGuide(id: String): Boolean = id in progression.guidesSeen
+
+    /** The guide plays once. Later visits go straight to the screen. */
+    fun markGuideSeen(id: String) {
+        if (id in progression.guidesSeen) return
+        val updated = progression.copy(guidesSeen = progression.guidesSeen + id)
+        state = state.copy(progression = updated)
+        saves.saveProgress(updated)
+    }
+
     fun markMessagesRead() {
         val ids = activeCase().phoneMessages.map { it.id }
         edit { InvestigationRules.markMessagesRead(it, ids) }

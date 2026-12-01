@@ -33,6 +33,7 @@ fun buildSuspects(root: Container, nav: Navigator) {
         }
         y
     }
+    root.offerPeopleGuide(nav)
 }
 
 private fun suspectCard(parent: Container, suspect: Suspect, y: Double, nav: Navigator): Double {
@@ -109,7 +110,8 @@ fun buildInterview(root: Container, nav: Navigator, suspectId: String) {
     }
     var boardEnabled = false
     var boardIcon: Container? = null
-    var boardCaption: korlibs.korge.view.Text? = null
+    var boardLine: korlibs.korge.view.Text? = null
+    var boardLineNext: korlibs.korge.view.Text? = null
     var finishHit: korlibs.korge.view.View? = null
 
     fun refreshPin() {
@@ -119,7 +121,8 @@ fun buildInterview(root: Container, nav: Navigator, suspectId: String) {
         }
         boardEnabled = !running && question != null && !filed
         boardIcon?.alpha = if (!running && question != null) 1.0 else 0.38
-        boardCaption?.text = if (filed) "Guardada" else "Evidencia"
+        boardLine?.text = if (filed) "Guardada" else "Guardar como"
+        boardLineNext?.text = if (filed) "" else "evidencia"
         cue.visible = running
         finishHit?.mouseEnabled = running
     }
@@ -207,10 +210,14 @@ fun buildInterview(root: Container, nav: Navigator, suspectId: String) {
         val question = speaking ?: return@interviewIcon
         if (engine.fileTestimony(suspectId, question.id)) refreshPin()
     }
-    boardCaption = root.text("Evidencia", textSize = 13.0, color = Palette.paper) {
-        position(railX - 4.0, slot(2) + 68.0)
+    boardLine = root.text("Guardar como", textSize = 11.0, color = Palette.paper) {
+        position(railX - 18.0, slot(2) + 68.0)
+    }
+    boardLineNext = root.text("evidencia", textSize = 11.0, color = Palette.paper) {
+        position(railX - 6.0, slot(2) + 82.0)
     }
     refreshPin()
+    root.offerInterviewGuide(nav)
 }
 
 private fun Container.questionDialog(

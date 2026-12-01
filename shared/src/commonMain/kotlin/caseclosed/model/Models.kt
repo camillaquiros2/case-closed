@@ -29,6 +29,16 @@ data class CaseData(
     val solution: CaseSolution,
     val phoneMessages: List<PhoneMessage>,
     val discoveries: List<DiscoveryDef> = emptyList(),
+    /** Statements that cannot both be true. The accusation can file one as a contradiction. */
+    val contradictions: List<CaseContradiction> = emptyList(),
+)
+
+data class CaseContradiction(
+    val id: String,
+    val title: String,
+    val detail: String,
+    /** Expediente heading this clash belongs to. */
+    val section: String,
 )
 
 data class CaseFile(
@@ -180,6 +190,8 @@ data class GlobalProgression(
     val startedCaseIds: List<String> = emptyList(),
     /** True once the tutorial was finished or skipped. After that it only opens from the menu. */
     val tutorialSeen: Boolean = false,
+    /** Visual guides already shown. Each id plays once. */
+    val guidesSeen: List<String> = emptyList(),
 )
 
 @Serializable

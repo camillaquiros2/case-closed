@@ -220,6 +220,17 @@ private fun mountScene(
         )
     }
     redraw()
+    if (sub == null) {
+        root.offerSceneMapGuide(nav, scene)
+    } else {
+        root.offerSceneObjectGuide(nav, sub) { itemId, panel, suspectId ->
+            selectedId = itemId
+            mode = panel
+            talkTo = suspectId
+            animatePanel = false
+            redraw()
+        }
+    }
 }
 
 private fun openNode(
