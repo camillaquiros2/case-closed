@@ -190,24 +190,24 @@ private fun renderSection(
 ): Double {
     val engine = nav.engine
     var y = startY
-    content.solidRect(width - 32.0, 3.0, Palette.brass) { position(16.0, y) }
-    y += 14.0
-    content.text(section.heading, textSize = 22.0, color = Palette.ink) { position(16.0, y) }
-    y += 36.0
+    if (section.heading.isNotBlank()) y += content.penHeading(section.heading, 28.0, y, width - 64.0)
     val highlights = engine.investigation().highlights
-    for (sentence in sentencesOf(section.content)) {
-        val saved = highlights.find { it.sourceId == file.id && it.text == sentence }
-        val row = content.container { position(16.0, 0.0) }
-        val h = row.sentenceBlock(sentence, saved?.note, width - 32.0, y, onTap = {
+    val saved = highlights.filter { it.sourceId == file.id && (it.sectionId == section.id || it.sectionId == null) }
+    val marks = section.highlightableClues.orEmpty().map { it.text } + saved.map { it.text }
+    val notes = saved.filter { it.note.isNotBlank() }.associate { it.text to it.note }
+    if (section.content.isNotBlank()) {
+        y += content.annotatedProse(section.content, 32.0, y, width - 64.0, 19.0, marks, notes) { sentence ->
+            val known = saved.find { it.text == sentence }
+            val clueId = section.highlightableClues.orEmpty().firstOrNull { it.text == sentence }?.id
             host.noteEditor(
                 title = "Extracto",
                 body = sentence,
-                initial = saved?.note ?: "",
+                initial = known?.note ?: "",
                 allowPin = true,
                 assets = nav.assets,
             ) { note, pin ->
                 val id = engine.saveHighlight(
-                    id = saved?.id,
+                    id = clueId ?: known?.id,
                     sourceType = "document",
                     sourceId = file.id,
                     sectionId = section.id,
@@ -218,8 +218,8 @@ private fun renderSection(
                 if (pin) engine.pin("highlight", id, sentence)
                 nav.refresh()
             }
-        })
-        y += h
+        }
+        y += 8.0
     }
     section.image?.let { image ->
         val frame = content.container { position(16.0, y) }
@@ -230,8 +230,8 @@ private fun renderSection(
     }
     for (clue in section.highlightableClues.orEmpty()) {
         val saved = highlights.any { it.id == clue.id }
-        val label = if (saved) "ANOTADA  ·  ${clipText(clue.text, 42)}" else "PISTA  ·  ${clipText(clue.text, 46)}"
-        y = linkRow(content, y, width - 32.0, label, if (saved) Palette.highlight else Palette.gold) {
+        val label = if (saved) "ANOTADA  ·  ${clue.text}" else "PISTA  ·  ${clue.text}"
+        y = linkRow(content, y, width - 32.0, label, if (saved) Palette.highlight else Palette.gold, textSize = 24.0, wrap = true) {
             val existing = engine.investigation().highlights.find { it.id == clue.id }
             host.noteEditor(
                 title = "Pista marcada",
@@ -268,17 +268,27 @@ private fun linkRow(
     width: Double,
     label: String,
     fill: RGBAFill = Palette.paper,
+    textSize: Double = 16.0,
+    wrap: Boolean = false,
     onPress: () -> Unit,
 ): Double {
-    content.solidRect(width, 52.0, Palette.brass) { position(16.0, y) }
-    content.solidRect(width - 6.0, 46.0, fill) { position(19.0, y + 3.0) }
-    content.text(clipText(label, 58), textSize = 16.0, color = Palette.ink) { position(30.0, y + 14.0) }
-    content.solidRect(width, 52.0, Colors.WHITE) {
+    val lines = if (wrap) wrapLines(label, width - 36.0, textSize) else listOf(clipText(label, 58))
+    val lineH = textSize * 1.28
+    val h = if (wrap) (18.0 + lines.size * lineH).coerceAtLeast(64.0) else 52.0
+    content.solidRect(width, h, Palette.brass) { position(16.0, y) }
+    content.solidRect(width - 6.0, h - 6.0, fill) { position(19.0, y + 3.0) }
+    lines.forEachIndexed { index, line ->
+        content.text(line, textSize = textSize, color = Palette.ink) {
+            position(30.0, y + (if (wrap) 10.0 else 14.0) + index * lineH)
+            mouseEnabled = false
+        }
+    }
+    content.solidRect(width, h, Colors.WHITE) {
         position(16.0, y)
         alpha = 0.01
         onClick { onPress() }
     }
-    return y + 60.0
+    return y + h + 8.0
 }
 
 private fun openReference(nav: Navigator, ref: DocReference) {

@@ -117,6 +117,7 @@ fun buildDesk(root: Container, nav: Navigator) {
         }
     }
     weather.front(root)
+    root.offerDeskGuide(nav, top)
 }
 
 private fun phoneLabel(engine: caseclosed.engine.GameEngine): String {

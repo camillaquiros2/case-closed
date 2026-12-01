@@ -1,5 +1,6 @@
 package caseclosed.data
 
+import caseclosed.model.CaseContradiction
 import caseclosed.model.CaseData
 import caseclosed.model.CaseFile
 import caseclosed.model.CasePack
@@ -110,6 +111,22 @@ internal val case001 = CasePack(
                         references = listOf(
                             DocReference("suspect", "suspect_reid", "Dr. Reid"),
                             DocReference("suspect", "suspect_morris", "Morris Graves"),
+                        ),
+                    ),
+                    FileSection(
+                        id = "sec_008",
+                        heading = "El frasco",
+                        content = "El frasco ámbar recuperado del maletín del Dr. Reid contiene tintura de belladona (veneno). Faltan aproximadamente dos dracmas. La cantidad coincide con la vertida en el brandy. El tapón fue abierto recientemente.",
+                        highlightableClues = listOf(
+                            ClueDef(
+                                id = "hl_006",
+                                text = "Faltan aproximadamente dos dracmas.",
+                                description = "Al frasco del Dr. Reid le falta la misma cantidad hallada en la copa.",
+                            ),
+                        ),
+                        references = listOf(
+                            DocReference("item", "item_vial", "Frasco ámbar"),
+                            DocReference("suspect", "suspect_reid", "Dr. Reid"),
                         ),
                     ),
                 ),
@@ -257,8 +274,8 @@ internal val case001 = CasePack(
                     ),
                     Question(
                         id = "q_m2",
-                        question = "¿Quién pasó junto a usted en la puerta?",
-                        answer = "El Dr. Reid. Lo vi entrar mientras yo salía, con su maletín negro. Dijo que solo tardaría un momento en tomarle el pulso a su señoría.",
+                        question = "¿Alguien más salió del estudio mientras usted salía?",
+                        answer = "No. Nadie más salió conmigo. El Dr. Reid entró mientras yo salía, con su maletín negro. Dijo que solo tardaría un momento en tomarle el pulso a su señoría.",
                         revealsClue = "hl_003",
                     ),
                     Question(
@@ -312,10 +329,16 @@ internal val case001 = CasePack(
                         question = "¿Cómo explica la cantidad de belladona (veneno) faltante en su frasco?",
                         answer = "No puedo negar que falta parte de la tintura. Pero eso no demuestra que yo la utilizara para envenenar a Arthur. Alguien pudo haber tenido acceso a mi maletín. Tendrá que demostrar quién manipuló la sustancia.",
                         requiredDiscoveryIds = listOf(
-                            "item_vial"
+                            "hl_006"
                         ),
                     ),
+                    Question(
+                        id = "q_r5",
+                        question = "Si otra persona manipuló la sustancia, ¿por qué las únicas huellas del borde de la copa son las suyas?",
+                        answer = "No voy a negar la mano. Aparté la copa para tomarle el pulso. Nadie más la tocó después de que Graves la dejara. Pero apartar una copa no es envenenarla.",
+                        requiredDiscoveryIds = listOf("hl_005"),
                     ),
+                ),
             ),
         ),
 
@@ -457,6 +480,37 @@ internal val case001 = CasePack(
             DiscoveryDef(
                 "hl_005",
                 requiredDiscoveryIds = listOf("item_brandy"),
+            ),
+            DiscoveryDef(
+                "hl_006",
+                requiredDiscoveryIds = listOf("item_vial"),
+            ),
+        ),
+
+        contradictions = listOf(
+            CaseContradiction(
+                id = "c_door",
+                title = "Reid niega haber entrado",
+                detail = "El Dr. Reid dice que no entró al estudio después de la cena. Graves y Lady Eleanor lo vieron entrar con el maletín negro.",
+                section = "La puerta",
+            ),
+            CaseContradiction(
+                id = "c_prints",
+                title = "Las huellas del borde",
+                detail = "Reid dice que solo apartó la copa para tomar el pulso. Las únicas huellas del borde son las suyas, y las de Graves están en la bandeja.",
+                section = "Huellas",
+            ),
+            CaseContradiction(
+                id = "c_drams",
+                title = "Los dos dracmas",
+                detail = "Reid dice que no abrió el frasco en una semana. Faltan dos dracmas, la misma cantidad vertida en el brandy.",
+                section = "El frasco",
+            ),
+            CaseContradiction(
+                id = "c_pills",
+                title = "Las pastillas intactas",
+                detail = "Los signos son de belladona (veneno), no de digitalina, y las tabletas del pastillero siguen enteras.",
+                section = "Examen",
             ),
         ),
     ),
