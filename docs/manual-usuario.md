@@ -279,7 +279,7 @@ Cuando creas tener al culpable, abre **Acusación** desde el escritorio.
 
 <!-- R22 (#44): Zachary agrega aquí el diagrama y su explicación. No mover el título de esta sección. -->
 
-![Diagrama de arquitectura](img/arquitectura.png)
+<img width="886" height="1024" alt="arquitectura" src="https://github.com/user-attachments/assets/d7a9eafc-d969-4ae0-b365-2254b517f02e" />
 
 *Pendiente: diagrama de capas, componentes principales y dependencias (R22).*
 
@@ -287,6 +287,27 @@ Cuando creas tener al culpable, abre **Acusación** desde el escritorio.
 
 ## Anexo A. Declaración de uso de IAG
 
-<!-- R22 (#44): Zachary completa este anexo. La consigna pide: (1) herramientas usadas, (2) tareas puntuales apoyadas y (3) un ejemplo breve de prompt. -->
+El equipo usó IA generativa como apoyo de programación y de redacción. El código que quedó en el repositorio lo revisó una persona del equipo antes de integrarlo. La IA no sustituye la decisión de qué pruebas cierran un caso: `requiredEvidenceIds` y `evaluateIndictment` siguen siendo la regla del veredicto.
+### 1. Herramientas usadas
+- **Cursor**, con el agente de código del IDE, sobre el repositorio local (`shared`, `androidApp`, `desktopApp`, `webApp` y `docs/`).
+- **ChatGPT**, asistente de conversación, sobre el módulo `shared` y los documentos de `docs/`.
+- **Claude**, asistente de conversación, sobre el módulo `shared` y los documentos de `docs/`.
+### 2. Tareas en las que ayudaron
+- Rehacer la acusación para que use notas, expedientes vinculados, respuestas guardadas y extractos, en lugar de leer el tablero de corcho.
+- Añadir el diálogo de tipo de evidencia, la elección de contradicción y el párrafo de **Analizar hipótesis**.
+- Ajustar el lector de expedientes de la escena (lectura, modo de marcado y envío como evidencia) y las guías de primera visita.
+- Escribir el [manual de instalación](manual-instalacion.md): clonar, compilar, `jvmTest`, Android y la publicación del APK.
+- Redactar este anexo y el diagrama de arquitectura de la sección anterior.
+- Proponer y revisar pruebas de `shared` (`LogicTest`, `EngineTest`) y corregir errores de compilación señalados por Gradle.
+### 3. Ejemplo breve de prompt
+Prompt usado para el párrafo de la hipótesis, abreviado:
+> Rediseñemos la sección de acusación. Al marcar una evidencia se elige su tipo en un diálogo. Si el tipo es contradicción, otro diálogo pide cuál. Junto a presentar la acusación, un botón «Analizar hipótesis» compara lo reunido con el expediente y responde en un párrafo: «Buenas evidencias» si hay al menos dos, y qué falta para probar con qué lo mató y cómo.
+La respuesta del agente se leyó en el juego y en `jvmTest` antes de quedar en la rama.
 
-*Pendiente (R22).*
+Prompt usado para una mejora de la escena, abreviado:
+> para la sección de expedientes en la vista de escena necesito lo siguiente:
+Hacer el botón de editar más grande.
+Necesitamos hacer una unión de marcar y ver expediente en uno solo. Por lo cuál, el darle click a algo subrayado, aparezca el botón abajo de Marcar frase, o Enviar como evidencia con el tipico icono.
+También puedes subrayas como en la sección de marcar frase si quiere marcar algo fuera de eso.
+Añade un texto abajo de cada expediente subrayado que diga que el expediente es menciona el objeto. 
+El botón de muestra directamente la lista de expediente, siendo los botones dentro de los expedientes el paso final para cerrar el dialog y añadir ese extracto o enviarlo como evidencia (y añadirlo como extracto).
