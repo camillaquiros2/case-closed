@@ -3,13 +3,17 @@ package caseclosed.ui
 import caseclosed.data.ButtonIcons
 import caseclosed.data.CaseCatalog
 import caseclosed.engine.FiledMark
+import caseclosed.engine.HypothesisLine
+import caseclosed.engine.HypothesisReading
 import caseclosed.engine.analyzeHypothesis
-import caseclosed.model.CaseContradiction
 import caseclosed.model.CaseData
 import caseclosed.model.CaseInvestigationState
 import caseclosed.model.ReferenceType
+import caseclosed.model.Suspect
 import caseclosed.model.Verdict
 import korlibs.image.color.Colors
+import korlibs.image.font.DefaultTtfFont
+import korlibs.image.font.getTextBoundsWithGlyphs
 import korlibs.korge.input.onClick
 import korlibs.korge.view.Container
 import korlibs.korge.view.View
@@ -27,6 +31,7 @@ import korlibs.korge.view.text
 import korlibs.math.geom.Size
 import korlibs.math.geom.degrees
 import kotlin.math.max
+import kotlin.math.sin
 import kotlin.time.DurationUnit
 
 fun buildConclusion(root: Container, nav: Navigator) {
@@ -37,7 +42,6 @@ fun buildConclusion(root: Container, nav: Navigator) {
 
     val accused = arrayOfNulls<String>(1)
     val picked = linkedSetOf<String>()
-    val labels = mutableMapOf<String, EvidenceLabel>()
     val faceMarks = mutableMapOf<String, View>()
     var filter = "todos"
 
@@ -144,14 +148,11 @@ fun buildConclusion(root: Container, nav: Navigator) {
                 val textX = 112.0
                 val titleW = 470.0
                 val bodyW = 520.0
-                val tag = labels[card.id]?.let { evidenceCaption(case, it) }.orEmpty()
                 val titleLines = wrapLines(card.title, titleW, 20.0)
                 val subLines = wrapLines(card.subtitle, titleW, 16.0)
                 val bodyLines = wrapLines(card.excerpt, bodyW, 18.0)
-                val tagLines = if (tag.isBlank()) emptyList() else wrapLines(tag, bodyW - 24.0, 16.0)
-                val chipH = if (tagLines.isEmpty()) 0.0 else 16.0 + tagLines.size * 22.0
                 val rowH = (
-                    20.0 + titleLines.size * 26.0 + subLines.size * 22.0 + 6.0 + bodyLines.size * 24.0 + chipH + 16.0
+                    20.0 + titleLines.size * 26.0 + subLines.size * 22.0 + 6.0 + bodyLines.size * 24.0 + 16.0
                     ).coerceAtLeast(108.0)
                 val row = y
                 solidRect(660.0, rowH, if (card.id in picked) Palette.gold else Palette.brass) {
@@ -189,19 +190,6 @@ fun buildConclusion(root: Container, nav: Navigator) {
                     }
                     lineY += 24.0
                 }
-                if (tagLines.isNotEmpty()) {
-                    lineY += 6.0
-                    solidRect(bodyW, chipH, Palette.mahoganyDeep) {
-                        position(textX, lineY)
-                        mouseEnabled = false
-                    }
-                    tagLines.forEachIndexed { index, line ->
-                        text(line, textSize = 16.0, color = Palette.gold) {
-                            position(textX + 12.0, lineY + 8.0 + index * 22.0)
-                            mouseEnabled = false
-                        }
-                    }
-                }
                 solidRect(28.0, 28.0, Palette.paperShade) {
                     position(608.0, row + 16.0)
                     mouseEnabled = false
@@ -216,25 +204,8 @@ fun buildConclusion(root: Container, nav: Navigator) {
                     position(8.0, row)
                     alpha = 0.01
                     onClick {
-                        if (cardId in picked) {
-                            picked.remove(cardId)
-                            labels.remove(cardId)
-                            nav.post { paintList() }
-                        } else {
-                            root.pickEvidenceType(nav.assets) { type ->
-                                if (type == "Contradicción") {
-                                    root.pickContradiction(nav.assets, case) { clash ->
-                                        picked.add(cardId)
-                                        labels[cardId] = EvidenceLabel(type, clash.id)
-                                        paintList()
-                                    }
-                                } else {
-                                    picked.add(cardId)
-                                    labels[cardId] = EvidenceLabel(type, null)
-                                    paintList()
-                                }
-                            }
-                        }
+                        if (cardId in picked) picked.remove(cardId) else picked.add(cardId)
+                        nav.post { paintList() }
                     }
                 }
                 y += rowH + 12.0
@@ -257,17 +228,12 @@ fun buildConclusion(root: Container, nav: Navigator) {
     ) {
         val filed = chargeCards(case, engine.investigation(), "todos")
         val marks = picked.mapNotNull { id ->
-            val label = labels[id] ?: return@mapNotNull null
             val card = filed.firstOrNull { it.id == id } ?: return@mapNotNull null
-            val clash = case.contradictions.firstOrNull { it.id == label.contradictionId }
-            FiledMark(
-                label.type,
-                clash?.section ?: card.section,
-                listOf(card.excerpt, clash?.detail.orEmpty()).filter { it.isNotBlank() }.joinToString(" "),
-            )
+            FiledMark(card.section, card.section, card.excerpt, card.keys)
         }
         val reading = analyzeHypothesis(case, marks)
-        root.hypothesisDialog(nav.assets, reading.paragraph)
+        val suspect = accused[0]?.let { id -> case.suspects.firstOrNull { it.id == id } }
+        root.hypothesisDialog(nav.assets, suspect, reading)
     }
     root.actionButton("Presentar acusación", 362.0, Desk.H - 96.0, 336.0, 64.0, Palette.wax, Palette.paper, nav.assets, ButtonIcons.ACUSAR) {
         val suspectId = accused[0]
@@ -371,117 +337,261 @@ private fun Container.jumpHint(nav: Navigator, hint: JumpHint, y: Double, width:
     return h + 12.0
 }
 
-private data class EvidenceLabel(val type: String, val contradictionId: String?)
+private const val HYP_TEXT = 24.0
+private const val HYP_SPEED = 22.0
 
-private fun evidenceCaption(case: CaseData, label: EvidenceLabel): String {
-    val clash = case.contradictions.firstOrNull { it.id == label.contradictionId }
-    return if (clash == null) label.type else "${label.type} · ${clash.title}"
-}
+private data class TypedSlot(
+    val view: korlibs.korge.view.Text,
+    val full: String,
+    val at: Int,
+    val y: Double,
+    val charged: Boolean = false,
+    val underline: korlibs.korge.view.View? = null,
+    val glow: korlibs.korge.view.View? = null,
+)
 
-private val EVIDENCE_TYPES = listOf("Material", "Testimonio", "Extracto", "Motivo", "Contradicción")
-
-private fun Container.pickEvidenceType(assets: AssetBank, onPick: (String) -> Unit) {
-    overlay(620.0, 560.0, dismissOnScrim = true) { dismiss ->
-        text("Tipo de evidencia", textSize = 26.0, color = Palette.ink)
-        var y = 52.0
-        for (type in EVIDENCE_TYPES) {
-            val row = y
-            solidRect(560.0, 56.0, Palette.paperShade) { position(0.0, row) }
-            text(type, textSize = 20.0, color = Palette.ink) {
-                position(16.0, row + 16.0)
-                mouseEnabled = false
+private fun Container.hypothesisDialog(assets: AssetBank, suspect: Suspect?, reading: HypothesisReading) {
+    val panelW = 688.0
+    val panelH = 1180.0
+    val scrollY = 124.0
+    overlay(panelW, panelH, dismissOnScrim = true) { dismiss ->
+        text("Estás culpando a:", textSize = 22.0, color = Palette.inkSoft) {
+            position(0.0, 0.0)
+            mouseEnabled = false
+        }
+        chargePortrait(assets, suspect?.portrait, 0.0, 32.0, 78.0)
+        val name = text(suspect?.name ?: "Nadie, todavía", textSize = 28.0, color = Palette.ink) {
+            position(96.0, 48.0)
+            mouseEnabled = false
+        }
+        text("Toca para verlo de una vez.", textSize = 16.0, color = Palette.inkSoft) {
+            position(96.0, 84.0)
+            mouseEnabled = false
+        }
+        val viewW = panelW - 56.0
+        val viewH = panelH - 304.0
+        val slots = mutableListOf<TypedSlot>()
+        var nextAt = 0
+        var rush = false
+        val scroller = scrollBox(0.0, scrollY, viewW, viewH, 0.0, onScroll = {}, onTap = { rush = true }) {
+            var y = 4.0
+            y = hypothesisGroup(assets, reading.proved, "Sus evidencias", Palette.greenFelt, viewW, y, slots, { nextAt }, { nextAt = it })
+            y += 12.0
+            y = hypothesisGroup(assets, reading.missing, "Lo que falta", Palette.wax, viewW, y, slots, { nextAt }, { nextAt = it })
+            y + 8.0
+        }
+        var shown = 0.0
+        var time = 0.0
+        val total = nextAt
+        solidRect(viewW, scrollY, Colors.WHITE) {
+            position(0.0, 0.0)
+            alpha = 0.01
+            onClick { rush = true }
+        }
+        name.mouseEnabled = false
+        addUpdater { dt ->
+            val seconds = dt.toDouble(DurationUnit.SECONDS)
+            time += seconds
+            val pulse = (sin(time * 6.0) + 1.0) / 2.0
+            if (shown < total) {
+                val speed = if (rush) total.toDouble() else HYP_SPEED * seconds
+                shown = (shown + speed).coerceAtMost(total.toDouble())
             }
-            solidRect(560.0, 56.0, Colors.WHITE) {
-                position(0.0, row)
-                alpha = 0.01
-                onClick {
-                    dismiss()
-                    onPick(type)
+            var follow = -1.0
+            for (slot in slots) {
+                val local = (shown.toInt() - slot.at).coerceIn(0, slot.full.length)
+                val next = slot.full.take(local)
+                if (slot.view.text != next) slot.view.text = next
+                val ratio = if (slot.full.isEmpty()) 0.0 else local.toDouble() / slot.full.length
+                slot.underline?.scale(ratio, 1.0)
+                slot.glow?.scale(ratio, 1.0)
+                if (slot.charged) {
+                    slot.glow?.alpha = 0.22 + 0.5 * pulse
+                    slot.view.color = if (pulse > 0.62) Palette.gold else Palette.wax
                 }
+                if (local in 1 until slot.full.length) follow = slot.y
             }
-            y += 68.0
-        }
-        actionButton("Cancelar", 0.0, 420.0, 220.0, 52.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) {
-            dismiss()
-        }
-    }
-}
-
-private fun Container.pickContradiction(
-    assets: AssetBank,
-    case: CaseData,
-    onPick: (CaseContradiction) -> Unit,
-) {
-    val rows = case.contradictions
-    if (rows.isEmpty()) {
-        confirmDialog(
-            "Sin contradicciones",
-            "Este expediente no archiva una contradicción para elegir.",
-            "Volver",
-            assets,
-            ButtonIcons.VOLVER,
-        ) {}
-        return
-    }
-    val panelH = (150.0 + rows.size * 92.0).coerceAtMost(860.0)
-    overlay(640.0, panelH, dismissOnScrim = true) { dismiss ->
-        text("Elige la contradicción", textSize = 26.0, color = Palette.ink)
-        scrollBox(0.0, 48.0, 590.0, panelH - 170.0, 0.0, onScroll = {}) {
-            var y = 0.0
-            for (clash in rows) {
-                val row = y
-                val lines = wrapLines(clash.detail, 540.0, 15.0).take(2)
-                val h = 36.0 + lines.size * 20.0
-                solidRect(570.0, h, Palette.paperShade) { position(0.0, row) }
-                text(clash.title, textSize = 18.0, color = Palette.ink) {
-                    position(12.0, row + 8.0)
-                    mouseEnabled = false
-                }
-                lines.forEachIndexed { index, line ->
-                    text(line, textSize = 15.0, color = Palette.inkSoft) {
-                        position(12.0, row + 32.0 + index * 20.0)
-                        mouseEnabled = false
-                    }
-                }
-                solidRect(570.0, h, Colors.WHITE) {
-                    position(0.0, row)
-                    alpha = 0.01
-                    onClick {
-                        dismiss()
-                        onPick(clash)
-                    }
-                }
-                y += h + 12.0
-            }
-            y
-        }
-        actionButton("Cancelar", 0.0, panelH - 110.0, 220.0, 52.0, Palette.brassDim, Palette.paper, assets, ButtonIcons.CANCELAR) {
-            dismiss()
-        }
-    }
-}
-
-private fun Container.hypothesisDialog(assets: AssetBank, paragraph: String) {
-    val lines = wrapLines(paragraph, 560.0, 20.0)
-    val textH = lines.size * 28.0
-    val panelH = (textH + 220.0).coerceIn(320.0, 720.0)
-    overlay(640.0, panelH, dismissOnScrim = true) { dismiss ->
-        text("Hipótesis", textSize = 28.0, color = Palette.ink)
-        lines.forEachIndexed { index, line ->
-            text(line, textSize = 20.0, color = Palette.ink) { position(0.0, 52.0 + index * 28.0) }
+            if (follow >= 0.0 && follow > scroller.offset + viewH - 160.0) scroller.set(follow - 40.0)
         }
         actionButton(
             "Cerrar",
             0.0,
-            textH + 80.0,
-            220.0,
-            56.0,
+            scrollY + viewH + 16.0,
+            240.0,
+            64.0,
             Palette.brassDim,
             Palette.paper,
             assets,
             ButtonIcons.CERRAR,
         ) { dismiss() }
     }
+}
+
+private fun Container.hypothesisGroup(
+    assets: AssetBank,
+    lines: List<HypothesisLine>,
+    heading: String,
+    accent: korlibs.image.color.RGBA,
+    width: Double,
+    startY: Double,
+    slots: MutableList<TypedSlot>,
+    readAt: () -> Int,
+    writeAt: (Int) -> Unit,
+): Double {
+    var y = startY
+    text(heading, textSize = 22.0, color = accent) {
+        position(8.0, y)
+        mouseEnabled = false
+    }
+    y += 34.0
+    if (lines.isEmpty()) {
+        val line = if (heading == "Sus evidencias") {
+            "Todavía ninguna se sostiene con otra."
+        } else {
+            "No queda ninguna pregunta abierta."
+        }
+        val view = text("", textSize = HYP_TEXT, color = Palette.inkSoft, font = DefaultTtfFont) {
+            position(16.0, y)
+            mouseEnabled = false
+        }
+        val at = readAt()
+        slots += TypedSlot(view, line, at, y)
+        writeAt(at + line.length)
+        return y + 44.0
+    }
+    val textX = 92.0
+    val textW = width - textX - 16.0
+    for (line in lines) {
+        val wrapped = wrapLines(line.text, textW, HYP_TEXT)
+        val cardH = (18.0 + wrapped.size * 34.0).coerceAtLeast(84.0)
+        solidRect(width - 8.0, cardH, Palette.paperShade) {
+            position(0.0, y)
+            mouseEnabled = false
+        }
+        solidRect(8.0, cardH, accent) {
+            position(0.0, y)
+            mouseEnabled = false
+        }
+        chargePortrait(assets, line.image, 16.0, y + (cardH - 64.0) / 2.0, 64.0)
+        var lineY = y + (cardH - wrapped.size * 34.0) / 2.0
+        for (row in wrapped) {
+            hypothesisRuns(row, line.keywords, line.force, textX, lineY, y, slots, readAt, writeAt)
+            lineY += 34.0
+        }
+        y += cardH + 12.0
+    }
+    return y
+}
+
+private enum class RunKind { PLAIN, KEY, FORCE }
+
+private data class HypothesisRun(val text: String, val kind: RunKind)
+
+private fun Container.hypothesisRuns(
+    line: String,
+    keywords: List<String>,
+    force: List<String>,
+    x: Double,
+    lineY: Double,
+    cardY: Double,
+    slots: MutableList<TypedSlot>,
+    readAt: () -> Int,
+    writeAt: (Int) -> Unit,
+) {
+    val runs = textRuns(line, keywords, force)
+    var consumed = ""
+    for (run in runs) {
+        val start = advanceWidth(consumed, HYP_TEXT)
+        val end = advanceWidth(consumed + run.text, HYP_TEXT)
+        val width = (end - start).coerceAtLeast(1.0)
+        val charged = run.kind == RunKind.FORCE
+        val marked = run.kind != RunKind.PLAIN
+        val glow = if (charged) {
+            solidRect(width, HYP_TEXT + 8.0, Palette.gold) {
+                position(x + start, lineY - 4.0)
+                alpha = 0.0
+                scale(0.0, 1.0)
+                mouseEnabled = false
+            }
+        } else {
+            null
+        }
+        val bar = if (marked) {
+            solidRect(width, 2.4, if (charged) Palette.wax else Palette.brassDim) {
+                position(x + start, lineY + HYP_TEXT + 1.0)
+                scale(0.0, 1.0)
+                mouseEnabled = false
+            }
+        } else {
+            null
+        }
+        val view = text("", textSize = HYP_TEXT, color = if (charged) Palette.wax else Palette.ink, font = DefaultTtfFont) {
+            position(x + start, lineY)
+            mouseEnabled = false
+        }
+        val at = readAt()
+        slots += TypedSlot(view, run.text, at, cardY, charged, bar, glow)
+        writeAt(at + run.text.length)
+        consumed += run.text
+    }
+}
+
+private fun textRuns(line: String, keywords: List<String>, force: List<String>): List<HypothesisRun> {
+    data class Hit(val start: Int, val end: Int, val kind: RunKind)
+    val hits = mutableListOf<Hit>()
+    fun take(words: List<String>, kind: RunKind) {
+        val lower = line.lowercase()
+        for (word in words.sortedByDescending { it.length }) {
+            val needle = word.lowercase()
+            if (needle.isBlank()) continue
+            var from = 0
+            while (from < line.length) {
+                val at = lower.indexOf(needle, from)
+                if (at < 0) break
+                val end = at + needle.length
+                val before = if (at == 0) ' ' else line[at - 1]
+                val after = if (end >= line.length) ' ' else line[end]
+                val whole = !before.isLetter() && !after.isLetter()
+                val overlaps = hits.any { at < it.end && end > it.start }
+                if (whole && !overlaps) hits += Hit(at, end, kind)
+                from = end
+            }
+        }
+    }
+    take(force, RunKind.FORCE)
+    take(keywords, RunKind.KEY)
+    hits.sortBy { it.start }
+    val runs = mutableListOf<HypothesisRun>()
+    var cursor = 0
+    for (hit in hits) {
+        if (hit.start > cursor) runs += HypothesisRun(line.substring(cursor, hit.start), RunKind.PLAIN)
+        runs += HypothesisRun(line.substring(hit.start, hit.end), hit.kind)
+        cursor = hit.end
+    }
+    if (cursor < line.length) runs += HypothesisRun(line.substring(cursor), RunKind.PLAIN)
+    return runs.ifEmpty { listOf(HypothesisRun(line, RunKind.PLAIN)) }
+}
+
+private fun advanceWidth(sample: String, size: Double): Double {
+    if (sample.isEmpty()) return 0.0
+    val glyphs = DefaultTtfFont.getTextBoundsWithGlyphs(size, sample).glyphs
+    val last = glyphs.lastOrNull() ?: return 0.0
+    return last.pos.x + last.metrics.xadvance
+}
+
+private fun evidenceKeys(case: CaseData, text: String, vararg ids: String): Set<String> {
+    val keys = ids.filter { it.isNotBlank() }.toMutableSet()
+    val body = text.trim()
+    if (body.isEmpty()) return keys
+    for (file in case.files) {
+        for (section in file.sections) {
+            for (clue in section.highlightableClues.orEmpty()) {
+                val sentence = clue.text.trim()
+                if (sentence.isNotEmpty() && sentence in body) keys += clue.id
+            }
+        }
+    }
+    return keys
 }
 
 private fun clueSection(case: CaseData, clueId: String?): String {
@@ -511,6 +621,7 @@ private data class ChargeCard(
     val subtitle: String,
     val excerpt: String,
     val section: String,
+    val keys: Set<String> = emptySet(),
 )
 
 private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: String): List<ChargeCard> {
@@ -526,6 +637,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                 question.question,
                 question.answer,
                 clueSection(case, question.revealsClue),
+                evidenceKeys(case, question.answer, filed.id, question.id, question.revealsClue.orEmpty(), question.revealsItem.orEmpty()),
             )
         }
     }
@@ -542,6 +654,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                     file?.title ?: "Expediente",
                     document.fragment,
                     textSection(case, document.fragment, file?.title ?: "Expediente"),
+                    evidenceKeys(case, document.fragment, document.id, objectId),
                 )
                 "todos", "expedientes" -> cards += ChargeCard(
                     document.id,
@@ -550,6 +663,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                     "Vinculado a $hostName",
                     document.fragment,
                     textSection(case, document.fragment, file?.title ?: "Expediente"),
+                    evidenceKeys(case, document.fragment, document.id, objectId),
                 )
             }
         }
@@ -583,6 +697,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                 about,
                 note.text,
                 textSection(case, note.text, "Notas"),
+                evidenceKeys(case, note.text, note.id, note.referenceId, objectId),
             )
         }
     }
@@ -601,6 +716,7 @@ private fun chargeCards(case: CaseData, state: CaseInvestigationState, filter: S
                 "Extracto marcado",
                 highlight.text,
                 heading ?: textSection(case, highlight.text, file?.title ?: "Expediente"),
+                evidenceKeys(case, highlight.text, highlight.id),
             )
         }
     }

@@ -140,6 +140,8 @@ class GameEngine(
         val progression = state.progression.copy(
             startedCaseIds = (state.progression.startedCaseIds + caseId).distinct(),
             completedCaseIds = state.progression.completedCaseIds.filter { it != caseId },
+            tutorialSeen = false,
+            guidesSeen = emptyList(),
         )
         state = state.copy(
             progression = progression,

@@ -31,6 +31,38 @@ data class CaseData(
     val discoveries: List<DiscoveryDef> = emptyList(),
     /** Statements that cannot both be true. The accusation can file one as a contradiction. */
     val contradictions: List<CaseContradiction> = emptyList(),
+    /**
+     * Support pairs for the hypothesis sheet.
+     * A convincing sentence appears only when [HypothesisLink.needs] and [HypothesisLink.backedBy] are both filed.
+     */
+    val hypothesisLinks: List<HypothesisLink> = emptyList(),
+)
+
+data class HypothesisLink(
+    val id: String,
+    /** Any one of these ids establishes the point. */
+    val needs: List<String>,
+    /** Any one of these ids is the other proof that makes [phrase] hold. */
+    val backedBy: List<String>,
+    /** Shown under Sus evidencias only when both sides are filed. */
+    val phrase: String,
+    /** Words to underline inside [phrase]. */
+    val keywords: List<String>,
+    /** Words in [phrase] that carry the accusation. They pulse. */
+    val force: List<String>,
+    /** Photo of the evidence the phrase rests on. */
+    val image: String,
+    /** Asked when neither side is filed. Must not state the missing fact. */
+    val question: String,
+    val questionImage: String,
+    /** Asked when [needs] is filed and [backedBy] is not. */
+    val askBacking: String,
+    val askBackingImage: String,
+    /** Asked when [backedBy] is filed and [needs] is not. */
+    val askNeed: String,
+    val askNeedImage: String,
+    /** Words to underline inside whichever question is showing. */
+    val questionKeys: List<String> = emptyList(),
 )
 
 data class CaseContradiction(

@@ -326,7 +326,11 @@ class EngineTest {
         val clue = assertNotNull(CaseCatalog.findClue(engine.activeCase(), "hl_001"))
         engine.saveHighlight("hl_001", "document", "file_001", "sec_001", null, clue.text, clue.description)
 
+        engine.markTutorialSeen()
+        engine.markGuideSeen("desk")
         engine.restartCase()
+        assertFalse(engine.isTutorialSeen())
+        assertFalse(engine.hasSeenGuide("desk"))
         assertEquals(fresh, engine.investigation())
         assertTrue(engine.isStarted())
         assertTrue(engine.clueLog().none { it.id == "hl_001" })

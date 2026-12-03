@@ -39,31 +39,43 @@ class LogicTest {
         val case = CaseCatalog.require("case_001").data
         val thin = analyzeHypothesis(
             case,
-            listOf(FiledMark("Material", "Análisis químico", "El residuo blanco en la copa es belladona.")),
+            listOf(FiledMark("Material", "Huellas", "huellas", setOf("hl_005"))),
         )
-        assertTrue(!thin.enough)
-        assertTrue("Buenas evidencias." !in thin.paragraph)
+        assertTrue(thin.proved.isEmpty())
+        assertEquals(
+            "Hay una mano en el borde. ¿Alguien lo vio dejarla ahí?",
+            thin.missing[0].text,
+        )
+        assertTrue(thin.missing[1].text.startsWith("¿"))
+        assertTrue(thin.missing[2].text.startsWith("¿"))
 
         val pair = analyzeHypothesis(
             case,
             listOf(
-                FiledMark(
-                    "Material",
-                    "Huellas",
-                    "Las huellas en el borde de la copa coinciden con las del Dr. Alistair Reid.",
-                ),
-                FiledMark(
-                    "Testimonio",
-                    "La puerta",
-                    "El Dr. Reid entró mientras yo salía, con su maletín negro.",
-                ),
+                FiledMark("Material", "Huellas", "huellas", setOf("hl_005")),
+                FiledMark("Testimonio", "La puerta", "entrada", setOf("hl_003")),
             ),
         )
-        assertTrue(pair.enough)
-        assertTrue(pair.paragraph.startsWith("Buenas evidencias."))
-        assertTrue("Sin embargo" in pair.paragraph)
-        assertTrue("con qué lo mató" in pair.paragraph)
-        assertTrue("cómo" in pair.paragraph)
+        assertEquals(
+            listOf("Lo vieron entrar con el maletín, y la mano del borde es la suya."),
+            pair.proved.map { it.text },
+        )
+        assertEquals(listOf("suya"), pair.proved[0].force)
+        assertTrue(pair.missing.all { it.text.contains("?") })
+        assertTrue(pair.missing.none { it.text.contains("belladona") || it.text.contains("dracmas") })
+
+        val poison = analyzeHypothesis(
+            case,
+            listOf(
+                FiledMark("Extracto", "Análisis", "residuo", setOf("hl_002")),
+                FiledMark("Extracto", "Examen", "signos", setOf("hl_001")),
+            ),
+        )
+        assertEquals(
+            listOf("Lo que quedó en la copa es el mismo veneno de los signos."),
+            poison.proved.map { it.text },
+        )
+        assertTrue(poison.missing.any { it.text == "Hay un resto en la copa. ¿De dónde salió?" })
     }
 
     @Test

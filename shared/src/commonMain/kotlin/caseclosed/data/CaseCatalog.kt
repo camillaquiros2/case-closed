@@ -75,6 +75,10 @@ object CaseCatalog {
             }
             for (suspect in case.suspects) if (suspect.portrait.isNotBlank()) paths += suspect.portrait
             for (item in case.items) if (item.image.isNotBlank()) paths += item.image
+            for (link in case.hypothesisLinks) {
+                paths += listOf(link.image, link.questionImage, link.askBackingImage, link.askNeedImage)
+                    .filter { it.isNotBlank() }
+            }
             for (scene in case.scenes) {
                 if (scene.image.isNotBlank()) paths += scene.image
                 for (sub in scene.subscenes) {
