@@ -3,6 +3,7 @@ package caseclosed.ui
 import caseclosed.data.ButtonIcons
 import caseclosed.engine.MemoryQuery
 import caseclosed.model.CaseData
+import caseclosed.model.CaseFile
 import caseclosed.model.HighlightRange
 import caseclosed.model.InspectionPanelMode
 import caseclosed.model.Item
@@ -24,11 +25,13 @@ import korlibs.korge.view.container
 import korlibs.korge.view.fixedSizeContainer
 import korlibs.korge.view.image
 import korlibs.korge.view.position
+import korlibs.korge.view.rotation
 import korlibs.korge.view.scale
 import korlibs.korge.view.solidRect
 import korlibs.korge.view.text
 import korlibs.math.geom.Point
 import korlibs.math.geom.Size
+import korlibs.math.geom.degrees
 import korlibs.math.interpolation.EASE_OUT_QUAD
 import korlibs.math.interpolation.Easing
 import korlibs.time.seconds
@@ -687,6 +690,134 @@ private fun Container.drawFileChoices(
     return 68.0 + scrollH
 }
 
+fun Container.deskPhraseReader(nav: Navigator, file: CaseFile) {
+    var anchor: Int? = null
+    var tail: Int? = null
+    var marks = emptySet<Int>()
+    var chosen: String? = null
+    var readerScroll = 0.0
+    var marking = false
+    val stage = container()
+    fun paint() {
+        stage.clearChildren()
+        val presets = file.sections.flatMap { section ->
+            section.highlightableClues.orEmpty().map { it.text }
+        } + nav.engine.investigation().highlights
+            .filter { it.sourceId == file.id }
+            .map { it.text }
+        val script = documentScript(file, presets)
+        fun currentPhrase(): String? {
+            chosen?.let { return it }
+            val start = anchor ?: return null
+            val end = tail ?: return null
+            val lo = min(start, end)
+            val hi = max(start, end)
+            val slice = script.words.subList(lo, hi + 1)
+            if (slice.isEmpty()) return null
+            return script.plain.substring(slice.first().start, slice.last().end)
+        }
+        fun savePhrase(): String? {
+            val phrase = currentPhrase()?.trim().orEmpty()
+            if (phrase.isEmpty()) return null
+            val section = file.sections.firstOrNull { phrase in it.content }
+            val clue = section?.highlightableClues.orEmpty().firstOrNull { it.text == phrase }
+            val existing = nav.engine.investigation().highlights
+                .find { it.sourceId == file.id && it.text == phrase }
+            nav.engine.saveHighlight(
+                id = clue?.id ?: existing?.id,
+                sourceType = "document",
+                sourceId = file.id,
+                sectionId = section?.id,
+                questionId = null,
+                text = phrase,
+                note = existing?.note ?: clue?.description.orEmpty(),
+            )
+            chosen = phrase
+            anchor = null
+            tail = null
+            marks = emptySet()
+            return phrase
+        }
+        stage.drawReader(
+            file,
+            script,
+            anchor,
+            tail,
+            marks,
+            chosen,
+            nav.assets,
+            onClose = {},
+            onBack = {},
+            onWord = { index ->
+                val word = script.words[index]
+                val start = anchor
+                val end = tail
+                val midSelection = start != null && end == null
+                if (word.preset != null && !midSelection) {
+                    chosen = word.preset
+                    anchor = null
+                    tail = null
+                    marks = emptySet()
+                } else {
+                    chosen = null
+                    if (start == null || end == null) {
+                        if (start == null) {
+                            anchor = index
+                            marks = emptySet()
+                        } else {
+                            tail = index
+                            marks = emptySet()
+                        }
+                    } else {
+                        val lo = min(start, end)
+                        val hi = max(start, end)
+                        if (index in lo..hi) {
+                            marks = if (index in marks) marks - index else marks + index
+                        } else {
+                            anchor = index
+                            tail = null
+                            marks = emptySet()
+                        }
+                    }
+                }
+                paint()
+            },
+            onRange = { lo, hi ->
+                chosen = null
+                anchor = lo
+                tail = hi
+                marks = emptySet()
+                paint()
+            },
+            scroll = readerScroll,
+            onScrolled = { readerScroll = it },
+            marking = marking,
+            onToggleMark = {
+                marking = !marking
+                paint()
+            },
+            onMark = {
+                savePhrase()
+                paint()
+            },
+            onSend = {
+                savePhrase()
+                paint()
+            },
+            pageW = 608.0,
+            bodyLimit = 800.0,
+            showFrame = false,
+            showImages = true,
+            notebook = true,
+            sentPhrases = nav.engine.investigation().highlights
+                .filter { it.sourceId == file.id && it.text.isNotBlank() }
+                .map { it.text }
+                .toSet(),
+        )
+    }
+    paint()
+}
+
 private fun Container.drawReader(
     file: caseclosed.model.CaseFile,
     script: DocumentScript,
@@ -705,44 +836,120 @@ private fun Container.drawReader(
     onToggleMark: () -> Unit,
     onMark: () -> Unit,
     onSend: () -> Unit,
+    pageW: Double = 600.0,
+    bodyLimit: Double = 420.0,
+    showFrame: Boolean = true,
+    showImages: Boolean = false,
+    notebook: Boolean = false,
+    sentPhrases: Set<String> = emptySet(),
 ): Double {
-    memoryHeading(clipText(file.title, 28), 0.0, 0.0, 520.0)
+    val textW = if (notebook) pageW - 28.0 else pageW - 40.0
     val help = if (marking) {
         "Modo marca. Arrastra para subrayar. La bolita de arriba es el inicio y la de abajo el final."
     } else {
         "Arrastra para leer el expediente. Toca Marcar texto cuando quieras subrayar una frase."
     }
-    blockText(help, 0.0, 52.0, 560.0, 16.0, Palette.ink)
-    cornerMark(0.0, 108.0, "‹", "Volver") { onBack() }
-    cornerMark(560.0, 0.0, "×", "Cerrar") { onClose() }
+    val viewTop = if (showFrame) {
+        memoryHeading(clipText(file.title, 28), 0.0, 0.0, textW)
+        blockText(help, 0.0, 52.0, textW, 16.0, Palette.ink)
+        cornerMark(0.0, 108.0, "‹", "Volver") { onBack() }
+        cornerMark(pageW - 40.0, 0.0, "×", "Cerrar") { onClose() }
+        160.0
+    } else if (notebook) {
+        0.0
+    } else {
+        blockText(help, 0.0, 0.0, textW, 16.0, Palette.ink)
+        52.0
+    }
     val chosenRange = if (chosen == null) {
         null
     } else {
-        val indexes = script.words.mapIndexedNotNull { index, word -> if (word.preset == chosen) index else null }
-        if (indexes.isEmpty()) null else indexes.min()..indexes.max()
+        wordsCovering(script, chosen) ?: run {
+            val indexes = script.words.mapIndexedNotNull { index, word -> if (word.preset == chosen) index else null }
+            if (indexes.isEmpty()) null else indexes.min()..indexes.max()
+        }
     }
+    val sentSpans = sentPhrases.mapNotNull { wordsCovering(script, it) }
+    val sentWords = sentSpans.flatMap { it.toList() }.toSet()
+    val sentEnds = sentSpans.map { it.last }.toSet()
+    val currentPhrase = when {
+        chosen != null -> chosen
+        anchor != null && tail != null -> {
+            val lo = min(anchor, tail)
+            val hi = max(anchor, tail)
+            val slice = script.words.subList(lo, hi + 1)
+            if (slice.isEmpty()) null else script.plain.substring(slice.first().start, slice.last().end)
+        }
+        else -> null
+    }
+    val alreadySent = currentPhrase != null && sentPhrases.any { it.trim() == currentPhrase.trim() }
     val phrase = chosenRange ?: when {
         anchor != null && tail != null -> min(anchor, tail)..max(anchor, tail)
         anchor != null -> anchor..anchor
         else -> null
     }
-    val bodyH = scriptBodyHeight(script).coerceIn(80.0, 420.0)
+    val bodyH = if (notebook) bodyLimit else scriptBodyHeight(script).coerceIn(80.0, bodyLimit)
     val hits = mutableListOf<WordHit>()
-    val viewport = fixedSizeContainer(Size(600.0, bodyH), clip = true) { position(0.0, 160.0) }
+    val viewport = fixedSizeContainer(Size(pageW, bodyH), clip = true) { position(0.0, viewTop) }
     val page = viewport.container()
     val selection = page.container { mouseEnabled = false }
     var y = 4.0
+    if (notebook) y = page.notebookHeader(file, textW, help)
     if (script.words.isEmpty()) {
-        page.text("Este expediente no tiene texto.", textSize = 20.0, color = Palette.ink)
-        y = 40.0
+        page.text("Este expediente no tiene texto.", textSize = 20.0, color = Palette.ink) { position(0.0, y) }
+        y += 40.0
     }
     var wordIndex = 0
     for (block in script.blocks) {
-        if (block.heading.isNotBlank()) y += page.sectionHeading(block.heading, 0.0, y, 560.0)
+        if (block.heading.isNotBlank()) {
+            y += if (notebook) {
+                page.penHeading(block.heading, 0.0, y, textW)
+            } else {
+                page.sectionHeading(block.heading, 0.0, y, textW)
+            }
+        }
         val count = block.words.size
-        y += page.flowPhrase(block.words, wordIndex, marks, 0.0, y, 560.0, hits)
+        y += page.flowPhrase(
+            block.words,
+            wordIndex,
+            marks,
+            0.0,
+            y,
+            textW,
+            hits,
+            ruled = notebook,
+            sentWords = sentWords,
+            sentEnds = sentEnds,
+        )
         wordIndex += count
         y += 22.0
+    }
+    if (showImages) {
+        for (section in file.sections) {
+            val image = section.image ?: continue
+            val photoW = textW.coerceAtMost(420.0)
+            val frame = page.container { position(8.0, y) }
+            if (notebook) {
+                frame.solidRect(photoW + 10.0, 228.0, Palette.paperShade) {
+                    position(-6.0, -4.0)
+                    mouseEnabled = false
+                }
+                frame.solidRect(52.0, 14.0, Palette.manila) {
+                    position(16.0, -8.0)
+                    alpha = 0.85
+                    mouseEnabled = false
+                }
+                frame.solidRect(38.0, 12.0, Palette.manila) {
+                    position(photoW - 70.0, 206.0)
+                    alpha = 0.75
+                    mouseEnabled = false
+                }
+            }
+            frame.photo(assets.get(image.src), photoW, 220.0, image.caption, Palette.dossier)
+            y += 236.0
+            y += page.blockText(image.caption, 0.0, y, textW, 14.0, Palette.inkSoft)
+            y += 16.0
+        }
     }
     val contentH = y + 8.0
     val handles = page.container { mouseEnabled = false }
@@ -750,8 +957,8 @@ private fun Container.drawReader(
     val maxOffset = (contentH - bodyH).coerceAtLeast(0.0)
     val thumbH = if (maxOffset <= 0.0) bodyH else (bodyH * bodyH / contentH).coerceIn(36.0, bodyH)
     val thumb = if (maxOffset > 0.0) {
-        viewport.solidRect(8.0, bodyH, Palette.paperShade) { position(588.0, 0.0); mouseEnabled = false }
-        viewport.solidRect(8.0, thumbH, Palette.brass) { position(588.0, 0.0); mouseEnabled = false }
+        viewport.solidRect(8.0, bodyH, Palette.paperShade) { position(pageW - 12.0, 0.0); mouseEnabled = false }
+        viewport.solidRect(8.0, thumbH, Palette.brass) { position(pageW - 12.0, 0.0); mouseEnabled = false }
     } else {
         null
     }
@@ -799,7 +1006,7 @@ private fun Container.drawReader(
         endGrab = Point(last.x + last.w, last.y + last.h + 6.0)
     }
     paintSelection(phrase)
-    val catcher = page.solidRect(560.0, contentH.coerceAtLeast(bodyH), Colors.WHITE) {
+    val catcher = page.solidRect(textW, contentH.coerceAtLeast(bodyH), Colors.WHITE) {
         alpha = 0.01
     }
     var dragMode = "new"
@@ -855,7 +1062,7 @@ private fun Container.drawReader(
             setOffset(offset - event.scrollDeltaYPixels.toDouble())
         }
         viewport.solidRect(24.0, bodyH, Colors.WHITE) {
-            position(576.0, 0.0)
+            position(pageW - 24.0, 0.0)
             alpha = 0.01
             onMouseDrag { info ->
                 val localY = viewport.globalToLocal(Point(info.cx, info.cy)).y
@@ -864,12 +1071,32 @@ private fun Container.drawReader(
             }
         }
     }
-    y = 172.0 + bodyH
+    y = viewTop + bodyH + 10.0
+    if (notebook && alreadySent) {
+        solidRect(textW, 58.0, Palette.paperShade) {
+            position(0.0, y)
+            mouseEnabled = false
+        }
+        solidRect(8.0, 58.0, Palette.greenFelt) {
+            position(0.0, y)
+            mouseEnabled = false
+        }
+        text("Enviada como evidencia", textSize = 16.0, color = Palette.greenFelt) {
+            position(16.0, y + 6.0)
+            mouseEnabled = false
+        }
+        text(clipText(currentPhrase, 52), textSize = 14.0, color = Palette.ink) {
+            position(16.0, y + 30.0)
+            mouseEnabled = false
+        }
+        y += 68.0
+    }
+    val markW = (pageW * 0.46).coerceAtMost(300.0)
     actionButton(
         "Marcar texto",
         0.0,
         y,
-        300.0,
+        markW,
         56.0,
         if (marking) Palette.gold else Palette.brassDim,
         Palette.paper,
@@ -880,11 +1107,12 @@ private fun Container.drawReader(
     y += 68.0
     val ready = chosen != null || (anchor != null && tail != null)
     if (ready) {
+        val half = ((pageW - 12.0) / 2.0).coerceAtMost(318.0)
         actionButton(
             "Guardar texto",
             0.0,
             y,
-            250.0,
+            half,
             56.0,
             Palette.wax,
             Palette.paper,
@@ -893,12 +1121,12 @@ private fun Container.drawReader(
             onMark,
         )
         actionButton(
-            "Enviar como evidencia",
-            262.0,
+            if (alreadySent) "Enviada" else "Enviar como evidencia",
+            half + 12.0,
             y,
-            318.0,
+            half,
             56.0,
-            Palette.greenFelt,
+            if (alreadySent) Palette.gold else Palette.greenFelt,
             Palette.paper,
             assets,
             ButtonIcons.GUARDAR,
@@ -1125,6 +1353,21 @@ private fun Container.memoryMark(
         onOver { showHelp(x, y, help) }
         onOut { hideHelp() }
     }
+}
+
+private fun wordsCovering(script: DocumentScript, phrase: String): IntRange? {
+    val target = phrase.trim().replace(Regex("\\s+"), " ")
+    if (target.isEmpty()) return null
+    for (start in script.words.indices) {
+        val joined = StringBuilder()
+        for (end in start..script.words.lastIndex) {
+            if (joined.isNotEmpty()) joined.append(' ')
+            joined.append(script.words[end].text)
+            if (joined.toString() == target) return start..end
+            if (joined.length > target.length) break
+        }
+    }
+    return null
 }
 
 private fun phraseCovers(content: String, phrase: String, range: IntRange): Boolean {
@@ -1365,6 +1608,30 @@ private fun phraseRows(words: List<DocWord>, maxWidth: Double): Double {
 
 private data class WordHit(val index: Int, val x: Double, val y: Double, val w: Double, val h: Double)
 
+private fun Container.notebookHeader(file: caseclosed.model.CaseFile, width: Double, help: String): Double {
+    text("EVIDENCIA", textSize = 20.0, color = Palette.wax) {
+        position(width - 168.0, 34.0)
+        rotation = (-16).degrees
+        alpha = 0.55
+        mouseEnabled = false
+    }
+    var y = 8.0
+    text(file.title, textSize = 28.0, color = Palette.ink) {
+        position(0.0, y)
+        mouseEnabled = false
+    }
+    y += 40.0
+    text("${file.documentNumber}    ${file.date}", textSize = 15.0, color = Palette.inkSoft) {
+        position(0.0, y)
+        mouseEnabled = false
+    }
+    y += 26.0
+    y += blockText(file.shortDescription, 0.0, y, width - 8.0, 17.0, Palette.ink)
+    y += 10.0
+    y += blockText(help, 0.0, y, width - 8.0, 14.0, Palette.brassDim)
+    return y + 18.0
+}
+
 private fun Container.flowPhrase(
     words: List<DocWord>,
     firstIndex: Int,
@@ -1373,20 +1640,59 @@ private fun Container.flowPhrase(
     y: Double,
     maxWidth: Double,
     hits: MutableList<WordHit>,
+    ruled: Boolean = false,
+    sentWords: Set<Int> = emptySet(),
+    sentEnds: Set<Int> = emptySet(),
 ): Double {
     if (words.isEmpty()) return 0.0
     val textSize = READER_TEXT
     val lineH = READER_LINE
-    var cx = x
+    val gutter = if (ruled) 16.0 else 0.0
+    val limit = maxWidth - gutter
+    var cx = x + gutter
     var cy = y
+    fun baseline(rowY: Double) {
+        if (!ruled) return
+        val wobble = ((rowY.toInt() / 9) % 3) - 1.0
+        val rule = limit * (0.9 + ((rowY.toInt() / 13) % 4) * 0.02)
+        solidRect(rule, 1.15, Palette.paperEdge) {
+            position(x + gutter + wobble, rowY + textSize + 8.0)
+            alpha = 0.92
+            mouseEnabled = false
+        }
+    }
     words.forEachIndexed { offset, word ->
         val index = firstIndex + offset
         val width = wordWidth(word.text)
-        if (cx > x && cx + width > x + maxWidth) {
-            cx = x
+        if (cx > x + gutter && cx + width > x + limit) {
+            baseline(cy)
+            cx = x + gutter
             cy += lineH
         }
-        if (index in marks) {
+        if (ruled && index in sentWords) {
+            solidRect(5.0, lineH - 10.0, Palette.greenFelt) {
+                position(x, cy + 4.0)
+                mouseEnabled = false
+            }
+            solidRect(width - 4.0, 3.4, Palette.greenFelt) {
+                position(cx, cy + textSize + 2.0)
+                mouseEnabled = false
+            }
+        } else if (ruled && (index in marks || word.preset != null)) {
+            val wobble = (word.text.length % 3) - 1.0
+            solidRect(width - 6.0, 2.5, Palette.wax) {
+                position(cx + 1.0, cy + textSize + 1.0 + wobble)
+                alpha = 0.82
+                mouseEnabled = false
+            }
+            if (width > 40.0) {
+                solidRect(width * 0.58, 1.5, Palette.wax) {
+                    position(cx + 3.0, cy + textSize + 5.0)
+                    alpha = 0.4
+                    mouseEnabled = false
+                }
+            }
+        } else if (index in marks) {
             solidRect(width + 2.0, textSize + 6.0, Palette.wax) {
                 position(cx - 1.0, cy - 2.0)
                 mouseEnabled = false
@@ -1397,13 +1703,27 @@ private fun Container.flowPhrase(
                 mouseEnabled = false
             }
         }
-        text(word.text, textSize = textSize, color = if (index in marks) Palette.paper else Palette.ink) {
+        text(word.text, textSize = textSize, color = if (!ruled && index in marks) Palette.paper else Palette.ink) {
             position(cx + 2.0, cy)
             mouseEnabled = false
         }
         hits += WordHit(index, cx, cy, width, lineH)
         cx += width
+        if (ruled && index in sentEnds) {
+            val label = "Enviada"
+            val labelW = label.length * 14.0 * 0.55
+            if (cx + labelW + 8.0 > x + limit) {
+                baseline(cy)
+                cx = x + gutter
+                cy += lineH
+            }
+            text(label, textSize = 14.0, color = Palette.greenFelt) {
+                position(cx + 6.0, cy + 8.0)
+                mouseEnabled = false
+            }
+        }
     }
+    baseline(cy)
     return cy + lineH - y
 }
 
