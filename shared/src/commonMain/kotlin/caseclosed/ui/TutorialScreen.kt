@@ -53,7 +53,13 @@ fun buildTutorial(root: Container, nav: Navigator) {
 
     fun finish() {
         nav.engine.markTutorialSeen()
-        nav.post { if (nav.canPop()) nav.pop() else nav.go(Route.Title) }
+        nav.post {
+            when {
+                nav.canPop() -> nav.pop()
+                nav.engine.isStarted() -> nav.go(Route.CaseIntro)
+                else -> nav.go(Route.Title)
+            }
+        }
     }
 
     fun draw() {

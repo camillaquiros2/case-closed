@@ -55,7 +55,7 @@ object GameText {
     )
 
     fun restartWarning(caseNumber: String): String =
-        "Esto borra el tablero, las notas, las marcas, las entrevistas y las pruebas halladas de $caseNumber. El caso vuelve a abrirse. Los otros casos resueltos siguen resueltos."
+        "Esto borra notas, marcas, entrevistas y pruebas de $caseNumber. El tutorial vuelve a salir, como la primera partida. Los otros casos resueltos siguen resueltos."
 
     fun tutorialStep(current: Int, total: Int): String = "Paso $current de $total"
 
@@ -114,7 +114,7 @@ fun buildTitle(root: Container, nav: Navigator) {
             ) {
                 engine.restartCase()
                 nav.banner = "${GameText.CASE_RESTARTED}: ${case.caseNumber}"
-                nav.post { nav.go(Route.CaseIntro) }
+                nav.post { nav.go(Route.Tutorial) }
             }
         }
         y += buttonH + gap

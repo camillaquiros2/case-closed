@@ -238,6 +238,7 @@ fun Container.scrollBox(
     h: Double,
     initial: Double,
     onScroll: (Double) -> Unit,
+    onTap: (() -> Unit)? = null,
     builder: Container.() -> Double,
 ): Scroller {
     lateinit var scroller: Scroller
@@ -254,6 +255,10 @@ fun Container.scrollBox(
             content.y = nextY
             scroller.offset = -nextY
             onScroll(scroller.offset)
+        }
+        if (onTap != null) {
+            content.onClick { onTap() }
+            onClick { onTap() }
         }
     }
     return scroller

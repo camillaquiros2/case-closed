@@ -289,7 +289,7 @@ fun Container.offerChargeGuide(nav: Navigator) {
     val portrait = 112.0
     val filterY = faceTop + portrait + 48.0
     val listTop = filterY + 64.0
-    playGuide(nav, "charge", listOf(
+    playGuide(nav, "charge-v2", listOf(
         GuideBeat(
             "A quién acusas",
             "Arriba solo están los *rostros*. Toca a la persona que vas a nombrar.",
@@ -312,6 +312,11 @@ fun Container.offerChargeGuide(nav: Navigator) {
             "Qué presentar",
             "Marca las fichas que demuestran el cargo. *Añadir respuesta* trae lo que dijo un sospechoso.",
             { GuideRect(16.0, listTop, 400.0, 64.0) },
+        ),
+        GuideBeat(
+            "Analizar hipótesis",
+            "Este botón escribe tu teoría *poco a poco*. Toca la hoja para ver el resto de una vez.",
+            { GuideRect(20.0, Desk.H - 96.0, 330.0, 64.0) },
         ),
     ))
 }

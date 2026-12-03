@@ -77,7 +77,7 @@ object TutorialSteps {
         ),
         TutorialStep(
             "Acusación",
-            "Cuando tengas al culpable, abre la acusación. Primero nombras al acusado y luego eliges las pruebas del tablero que lo demuestran. Si faltan piezas, te avisa.",
+            "Cuando tengas al culpable, abre la acusación. Nombra a la persona y marca las pruebas. Analizar hipótesis las escribe poco a poco. Toca la hoja para ver el resto.",
             listOf(DeskImages.ACCUSATION),
         ),
         TutorialStep(

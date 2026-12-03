@@ -1,6 +1,7 @@
 package caseclosed.data
 
 import caseclosed.model.CaseContradiction
+import caseclosed.model.HypothesisLink
 import caseclosed.model.CaseData
 import caseclosed.model.CaseFile
 import caseclosed.model.CasePack
@@ -511,6 +512,57 @@ internal val case001 = CasePack(
                 title = "Las pastillas intactas",
                 detail = "Los signos son de belladona (veneno), no de digitalina, y las tabletas del pastillero siguen enteras.",
                 section = "Examen",
+            ),
+        ),
+        // Una frase entra en «Sus evidencias» solo si el punto (needs) y lo que lo respalda (backedBy) están archivados.
+        hypothesisLinks = listOf(
+            HypothesisLink(
+                id = "link_presencia",
+                needs = listOf("hl_003", "c_door"),
+                backedBy = listOf("hl_005", "c_prints"),
+                phrase = "Lo vieron entrar con el maletín, y la mano del borde es la suya.",
+                keywords = listOf("maletín", "borde"),
+                force = listOf("suya"),
+                image = "images/cases/case_001/suspects/suspect_morris.png",
+                question = "¿Quién estuvo con la copa después de servirla?",
+                questionImage = "images/cases/case_001/items/item_brandy.png",
+                askBacking = "Lo sitúan en el estudio. ¿Llegó a tocar lo que se bebió?",
+                askBackingImage = "images/cases/case_001/suspects/suspect_morris.png",
+                askNeed = "Hay una mano en el borde. ¿Alguien lo vio dejarla ahí?",
+                askNeedImage = "images/cases/case_001/items/item_brandy.png",
+                questionKeys = listOf("copa", "estudio", "borde", "mano"),
+            ),
+            HypothesisLink(
+                id = "link_veneno",
+                needs = listOf("hl_002"),
+                backedBy = listOf("hl_001"),
+                phrase = "Lo que quedó en la copa es el mismo veneno de los signos.",
+                keywords = listOf("copa", "signos"),
+                force = listOf("mismo", "veneno"),
+                image = "images/cases/case_001/items/item_brandy.png",
+                question = "¿Lo que bebió es lo que lo mató?",
+                questionImage = "images/cases/case_001/items/item_brandy.png",
+                askBacking = "Quedó algo en la copa. ¿Es lo que lo mató?",
+                askBackingImage = "images/cases/case_001/items/item_brandy.png",
+                askNeed = "Los signos hablan de un veneno. ¿Estaba en la copa?",
+                askNeedImage = "images/cases/case_001/items/item_brandy.png",
+                questionKeys = listOf("copa", "veneno", "signos"),
+            ),
+            HypothesisLink(
+                id = "link_frasco",
+                needs = listOf("hl_006", "item_vial", "c_drams"),
+                backedBy = listOf("hl_002"),
+                phrase = "Al frasco le falta justo lo que apareció en la copa.",
+                keywords = listOf("frasco", "copa"),
+                force = listOf("falta", "justo"),
+                image = "images/cases/case_001/items/item_vial.png",
+                question = "¿Con qué se habría hecho, si fue él?",
+                questionImage = "images/cases/case_001/items/item_vial.png",
+                askBacking = "Tienes el frasco. ¿Explica lo que quedó en la copa?",
+                askBackingImage = "images/cases/case_001/items/item_vial.png",
+                askNeed = "Hay un resto en la copa. ¿De dónde salió?",
+                askNeedImage = "images/cases/case_001/items/item_brandy.png",
+                questionKeys = listOf("frasco", "copa"),
             ),
         ),
     ),
