@@ -110,6 +110,29 @@ class LogicTest {
     }
 
     @Test
+    fun pierHypothesisWaitsUntilTheBookAndTheKeySupportEachOther() {
+        val case = CaseCatalog.require("case_002").data
+        val book = analyzeHypothesis(
+            case,
+            listOf(FiledMark("Expediente", "El libro", "libro", setOf("item_ledger"))),
+        )
+        assertTrue(book.proved.isEmpty())
+        assertTrue(book.missing.any { it.text.contains("abrigo") })
+
+        val pair = analyzeHypothesis(
+            case,
+            listOf(
+                FiledMark("Expediente", "El libro", "libro", setOf("hl_204")),
+                FiledMark("Objeto", "Escritorio", "llave", setOf("item_key")),
+            ),
+        )
+        assertEquals(
+            listOf("El libro del abrigo y la llave del escritorio cuentan la misma noche."),
+            pair.proved.map { it.text },
+        )
+    }
+
+    @Test
     fun pierSolvesOnLedgerKeyAndAlibi() {
         val solution = CaseCatalog.require("case_002").data.solution
         val verdict = evaluateIndictment(
